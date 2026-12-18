@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pod Creator Lite</title>
+<style>
+:root{--bg:#0b0b0d;--panel:#141417;--card:#1b1b20;--line:#2a2a31;--tx:#f2f2f4;--mut:#8b8b96;--acc:#7c5cff;--ok:#33c27f;--warn:#f0a73a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 -apple-system,Inter,Segoe UI,sans-serif}
+header{display:flex;align-items:center;gap:16px;padding:18px 24px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font-size:20px;margin:0}header .sub{color:var(--mut);flex:1;min-width:200px}
+button,select,input{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 11px}
+button{cursor:pointer}button:hover{border-color:var(--acc)}button.pri{background:var(--acc);border-color:var(--acc)}
+.stats{display:flex;gap:18px;color:var(--mut)}.stats b{display:block;font-size:20px;color:var(--tx)}
+main{display:grid;grid-template-columns:270px 1fr;gap:18px;padding:18px 24px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.panel h2{font-size:13px;margin:0 0 10px;display:flex;justify-content:space-between;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+.pods{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.pod h3{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;align-items:center}
+.pod.writers{border-color:#6a2a4d;background:linear-gradient(#24121c,#141417)}.zone#zone-queue .card{border-style:dashed}.pod.sleep{border-color:#3a3170;background:linear-gradient(#17142a,#141417)}
+.zone{min-height:60px;display:flex;flex-direction:column;gap:6px;border-radius:8px}.zone.over{outline:2px dashed var(--acc);outline-offset:3px}
+.card{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c,#555);border-radius:8px;padding:7px 9px;display:flex;align-items:center;gap:8px;cursor:grab}
+.card.ph{border-style:dashed;color:var(--mut)}.card .n{flex:1;min-width:0}.card .n div:first-child{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .r{font-size:11px;color:var(--mut)}.card select{padding:2px 4px;font-size:11px;max-width:92px}.x{border:0;background:none;color:var(--mut);padding:2px 8px;font-size:18px;line-height:1}.x:hover{color:#ff6b6b}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 14px;display:none;gap:12px;align-items:center;box-shadow:0 6px 24px #0008}#toast.on{display:flex}
+.seats{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px}.seat{font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--mut)}
+.seat.f{color:var(--ok);border-color:#1d5d41}.seat.o{color:var(--warn);border-color:#6b4d17}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.filters button{padding:3px 9px;font-size:12px}.filters button.on{background:var(--acc);border-color:var(--acc)}
+.add{display:flex;gap:6px;margin-top:8px;align-items:center}.add select{flex:1;min-width:0}.add button{white-space:nowrap}
+dialog{background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:12px}dialog::backdrop{background:#000a}
+dialog label{display:block;margin:10px 0 4px;color:var(--mut);font-size:12px}dialog input,dialog select{width:100%}
+</style></head><body>
+<header><div><h1>Pod Creator Lite</h1></div><div class="sub">Growth Engineers, Launch Strategists, Launch/Creative Producers, Project Managers, Content Writers. Drag people between pods. Put people in offer stage in the queue to plan them. Saved in this browser.</div>
+<div class="stats" id="stats"></div>
+<button onclick="addDlg.showModal()" class="pri">+ Add someone</button><button onclick="shareL()">Share link</button><button onclick="exportJ()">Export</button><button onclick="importF.click()">Import</button><button onclick="resetAll()">Reset</button><input id="importF" type="file" accept=".json" hidden></header>
+<div id="toast"><span id="tmsg"></span><input id="tlink" readonly style="width:320px;display:none"><button id="tundo">Undo</button></div>
+<main><aside class="panel"><h2><span>Unassigned</span><span id="ucount"></span></h2><div class="filters" id="filters"></div><div class="zone" id="zone-pool" data-pod="pool"></div><h2 style="margin-top:18px"><span>In queue · offer stage</span><span id="qcount"></span></h2><div class="zone" id="zone-queue" data-pod="queue"></div><div class="add"><select id="qRole"></select><input id="qName" placeholder="Name" style="flex:1;min-width:0;width:80px"><button id="qAdd">+ Add</button></div></aside>
+<section><div class="pods" id="pods"></div></section></main>
+<dialog id="addDlg"><form onsubmit="return false"><h3 style="margin:0">Add someone</h3><label>Name</label><input id="aName" required placeholder="Name or placeholder"><label>Role</label><select id="aRole"></select><label>Pod</label><select id="aPod"></select><div style="display:flex;gap:8px;margin-top:14px;justify-content:flex-end"><button type="button" id="aCancel">Cancel</button><button type="button" class="pri" id="aOk">Add</button></div></form></dialog>
+<script>
+const ROLES={GE:{n:'Growth Engineer',c:'#33c27f'},LS:{n:'Launch Strategist',c:'#7c5cff'},LP:{n:'Launch/Creative Producer',c:'#f0a73a'},PM:{n:'Project Manager',c:'#3aa7f0'},CW:{n:'Content Writer',c:'#f06aa8'}};
+const SIDE=[['pool','Unassigned'],['queue','Queue']];
+const PODS=[['p1','Pod 1'],['p2','Pod 2'],['p3','Pod 3'],['p4','Pod 4'],['p8','Pod 8 Sleep'],['pw','Writers'],['p5','Pod 5 (planning)'],['p6','Pod 6 (planning)']];
+const SEED=[];
+const KEY='podCreatorLite.v1';const SITE='https://sanel-max.github.io/pod-planner-k8m/';
+const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const dec=t=>JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g,'+').replace(/_/g,'/')))));let S,filter='ALL',id=0;
+const mk=(a)=>({id:'i'+(++id),name:a[0],role:a[1],pod:a[2],title:a[3]||ROLES[a[1]].n,ph:!!a[4]});
+const seed=()=>{id=0;return SEED.map(mk)};
+function load(){const h=location.hash.match(/s=([\w-]+)/);if(h){try{S=dec(h[1]).map(a=>({id:a[0],name:a[1],role:a[2],pod:a[3],title:a[4],ph:!!a[5]}));localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEY+'.mig2','1')}catch(e){S=null}}
+ if(!S)try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(!S||!S.length)S=seed();
+ if(!localStorage.getItem(KEY+'.mig2')){const fresh=seed();S.forEach(p=>{if(p.role==='CW'&&p.pod!=='pw')p.pod='pw'});fresh.filter(f=>(f.pod==='queue'||f.name==='Vivek Singh')&&!S.some(p=>p.name===f.name)).forEach(f=>S.push(f));localStorage.setItem(KEY+'.mig2','1');localStorage.setItem(KEY,JSON.stringify(S))}id=Math.max(0,...S.map(p=>+String(p.id).slice(1)||0))}
+const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
+function card(p){const r=ROLES[p.role];const d=document.createElement('div');d.className='card'+(p.ph?' ph':'');d.draggable=true;d.style.setProperty('--c',r.c);d.dataset.id=p.id;
+ d.innerHTML=`<div class="n"><div>${esc(p.name)}</div><div class="r">${esc(p.ph?'To hire':p.title)}</div></div><select title="Move to pod">${[...SIDE,...PODS].map(x=>`<option value="${x[0]}" ${x[0]===p.pod?'selected':''}>${x[1]}</option>`).join('')}</select><button class="x" title="Remove" aria-label="Remove">×</button>`;
+ d.querySelector('select').onchange=e=>{p.pod=e.target.value;save();render()};d.querySelector('.x').onclick=e=>{e.stopPropagation();removeP(p)};
+ const nm=d.querySelector('.n div');nm.title='Click to rename';nm.style.cursor='text';nm.onclick=()=>{nm.contentEditable='true';nm.focus();document.getSelection().selectAllChildren(nm)};
+ nm.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();nm.blur()}if(e.key==='Escape'){nm.textContent=p.name;nm.blur()}};
+ nm.onblur=()=>{nm.contentEditable='false';const v=nm.textContent.trim();if(v&&v!==p.name){p.name=v;if(p.ph)p.ph=false;save();render()}else nm.textContent=p.name};
+ d.ondragstart=e=>{e.dataTransfer.setData('text/plain',p.id)};return d}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function zone(el,pod){el.ondragover=e=>{e.preventDefault();el.classList.add('over')};el.ondragleave=()=>el.classList.remove('over');
+ el.ondrop=e=>{e.preventDefault();el.classList.remove('over');const p=S.find(x=>x.id===e.dataTransfer.getData('text/plain'));if(p){p.pod=pod;save();render()}}}
+function render(){
+ const f=document.getElementById('filters');f.innerHTML='';[['ALL','All'],...Object.entries(ROLES).map(([k,v])=>[k,v.n])].forEach(([k,n])=>{const b=document.createElement('button');b.textContent=n;if(k===filter)b.className='on';b.onclick=()=>{filter=k;render()};f.appendChild(b)});
+ const pool=document.getElementById('zone-pool');pool.innerHTML='';zone(pool,'pool');const pp=S.filter(p=>p.pod==='pool'&&(filter==='ALL'||p.role===filter));pp.forEach(p=>pool.appendChild(card(p)));if(!pp.length)pool.innerHTML='<div style="color:var(--mut);padding:8px">Nobody here.</div>';
+ document.getElementById('ucount').textContent=S.filter(p=>p.pod==='pool').length;
+ const q=document.getElementById('zone-queue');q.innerHTML='';zone(q,'queue');const qq=S.filter(p=>p.pod==='queue');qq.forEach(p=>q.appendChild(card(p)));if(!qq.length)q.innerHTML='<div style="color:var(--mut);padding:8px">Nobody in offer stage.</div>';document.getElementById('qcount').textContent=qq.length;
+ const box=document.getElementById('pods');box.innerHTML='';
+ PODS.forEach(([k,n])=>{const ps=S.filter(p=>p.pod===k);const real=ps.filter(p=>!p.ph).length;const el=document.createElement('div');el.className='panel pod'+(k==='p8'?' sleep':'')+(k==='pw'?' writers':'');
+  el.innerHTML=`<h3><span>${n}</span><span style="color:var(--mut);font-weight:400">${real} people${ps.length-real?` +${ps.length-real} to hire`:''}</span></h3><div class="seats">${Object.entries(ROLES).map(([r,v])=>{const c=ps.filter(p=>p.role===r&&!p.ph).length,h=ps.filter(p=>p.role===r&&p.ph).length;return `<span class="seat ${c?'f':'o'}" title="${v.n}">${r} ${c}${h?'+'+h:''}</span>`}).join('')}</div><div class="zone"></div><div class="add"><select>${Object.entries(ROLES).map(([r,v])=>`<option value="${r}">${v.n}</option>`).join('')}</select><button>+ Seat to hire</button></div>`;
+  const z=el.querySelector('.zone');zone(z,k);ps.sort((a,b)=>Object.keys(ROLES).indexOf(a.role)-Object.keys(ROLES).indexOf(b.role)).forEach(p=>z.appendChild(card(p)));
+  el.querySelector('.add button').onclick=()=>{const r=el.querySelector('.add select').value;S.push(mk([ROLES[r].n,r,k,'To hire',1]));save();render()};box.appendChild(el)});
+ const people=S.filter(p=>!p.ph);document.getElementById('stats').innerHTML=`<div><b>${people.filter(p=>p.pod!=='queue').length}</b>people</div><div><b>${people.filter(p=>p.pod!=='pool'&&p.pod!=='queue').length}</b>in pods</div><div><b>${people.filter(p=>p.pod==='queue').length}</b>in queue</div><div><b>${people.filter(p=>p.pod==='pool').length}</b>unassigned</div><div><b>${S.filter(p=>p.ph).length}</b>to hire</div>`}
+const qRole=document.getElementById('qRole');qRole.innerHTML=Object.entries(ROLES).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
+const qAddF=()=>{const n=document.getElementById('qName').value.trim();if(!n)return;S.push(mk([n,qRole.value,'queue',ROLES[qRole.value].n+' · offer']));save();render();document.getElementById('qName').value=''};document.getElementById('qAdd').onclick=qAddF;document.getElementById('qName').onkeydown=e=>{if(e.key==='Enter')qAddF()};
+const aRole=document.getElementById('aRole'),aPod=document.getElementById('aPod');aRole.innerHTML=Object.entries(ROLES).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');aPod.innerHTML=[...SIDE,...PODS].map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('');
+document.getElementById('aCancel').onclick=()=>{document.getElementById('aName').value='';addDlg.close()};
+addDlg.onclick=e=>{if(e.target===addDlg)addDlg.close()};
+document.getElementById('aOk').onclick=()=>{const n=document.getElementById('aName').value.trim();if(!n)return;S.push(mk([n,aRole.value,aPod.value]));save();render();document.getElementById('aName').value='';addDlg.close()};
+document.getElementById('aName').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();document.getElementById('aOk').click()}};
+function shareLink(){return SITE+'#s='+enc(S.map(p=>[p.id,p.name,p.role,p.pod,p.title,p.ph?1:0]))}
+function shareL(){const u=shareLink();const i=document.getElementById('tlink');const done=m=>{toast(m);i.value=u;i.style.display='';i.select();clearTimeout(tT);tT=setTimeout(()=>document.getElementById('toast').classList.remove('on'),30000)};(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>done('Link copied. Anyone with it sees this lineup:'),()=>done('Copy this link:'))}
+function exportJ(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='pods.json';a.click()}
+document.getElementById('importF').onchange=e=>{const r=new FileReader();r.onload=()=>{try{S=JSON.parse(r.result);save();render()}catch(x){toast('That file could not be read')}};r.readAsText(e.target.files[0])};
+let undoS=null,tT;function toast(m,undo){const t=document.getElementById('toast');document.getElementById('tlink').style.display='none';document.getElementById('tmsg').textContent=m;document.getElementById('tundo').style.display=undo?'':'none';t.classList.add('on');clearTimeout(tT);tT=setTimeout(()=>t.classList.remove('on'),6000)}
+document.getElementById('tundo').onclick=()=>{if(undoS){S=undoS;undoS=null;save();render()}document.getElementById('toast').classList.remove('on')};
+function removeP(p){undoS=JSON.parse(JSON.stringify(S));S=S.filter(q=>q!==p);save();render();toast('Removed '+p.name,1)}
+function resetAll(){undoS=JSON.parse(JSON.stringify(S));S=seed();save();render();toast('Reset to the starting lineup',1)}
+load();render();
+</script></body></html>
