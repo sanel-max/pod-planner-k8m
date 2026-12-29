@@ -27,7 +27,7 @@ main{display:grid;grid-template-columns:270px 1fr;gap:18px;padding:18px 24px;ali
 dialog{background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:12px}dialog::backdrop{background:#000a}
 dialog label{display:block;margin:10px 0 4px;color:var(--mut);font-size:12px}dialog input,dialog select{width:100%}
 </style></head><body>
-<header><div><h1>Pod Creator Lite</h1></div><div class="sub">Growth Engineers, Launch Strategists, Launch/Creative Producers, Project Managers, Content Writers. Drag people between pods. Put people in offer stage in the queue to plan them. Saved in this browser.</div>
+<header><div><h1>Pod Creator Lite</h1></div><div class="sub">Growth Engineers, Launch Strategists, Launch/Creative Producers, Project Managers, Content Writers. Drag people between pods. Put people in offer stage in the queue to plan them. Changes auto-save for everyone. <span id="sync"></span></div>
 <div class="stats" id="stats"></div>
 <button onclick="addDlg.showModal()" class="pri">+ Add someone</button><button onclick="shareL()">Share link</button><button onclick="exportJ()">Export</button><button onclick="importF.click()">Import</button><button onclick="resetAll()">Reset</button><input id="importF" type="file" accept=".json" hidden></header>
 <div id="toast"><span id="tmsg"></span><input id="tlink" readonly style="width:320px;display:none"><button id="tundo">Undo</button></div>
@@ -47,7 +47,14 @@ const seed=()=>{id=0;return SEED.map(mk)};
 function load(){const h=location.hash.match(/s=([\w-]+)/);if(h){try{S=dec(h[1]).map(a=>({id:a[0],name:a[1],role:a[2],pod:a[3],title:a[4],ph:!!a[5]}));localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEY+'.mig2','1')}catch(e){S=null}}
  if(!S)try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(!S||!S.length)S=seed();
  if(!localStorage.getItem(KEY+'.mig2')){const fresh=seed();S.forEach(p=>{if(p.role==='CW'&&p.pod!=='pw')p.pod='pw'});fresh.filter(f=>(f.pod==='queue'||f.name==='Vivek Singh')&&!S.some(p=>p.name===f.name)).forEach(f=>S.push(f));localStorage.setItem(KEY+'.mig2','1');localStorage.setItem(KEY,JSON.stringify(S))}id=Math.max(0,...S.map(p=>+String(p.id).slice(1)||0))}
-const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
+const DB='https://pod-planner-shown-default-rtdb.firebaseio.com/podPlanner';let ver=0,pushT,ready=false;
+const norm=v=>(Array.isArray(v)?v:Object.values(v||{})).filter(Boolean).map(p=>({id:p.id,name:p.name,role:p.role,pod:p.pod,title:p.title||'',ph:!!p.ph}));
+function sync(m,c){const e=document.getElementById('sync');if(e){e.textContent=m;e.style.color=c||''}}
+function push(){clearTimeout(pushT);sync('Saving…');pushT=setTimeout(()=>{ver=Date.now();fetch(DB+'.json',{method:'PUT',body:JSON.stringify({people:S,updatedAt:ver})}).then(r=>{if(!r.ok)throw 0;sync('Saved for everyone','#33c27f')}).catch(()=>sync('Not saved, check your connection','#f06a6a'))},250)}
+const save=()=>{localStorage.setItem(KEY,JSON.stringify(S));if(ready)push()};
+function apply(d){if(!d||!d.people||d.updatedAt<=ver)return;ver=d.updatedAt;const a=document.activeElement;if(a&&a.isContentEditable)return;S=norm(d.people);id=Math.max(0,...S.map(p=>+String(p.id).slice(1)||0));localStorage.setItem(KEY,JSON.stringify(S));render()}
+function live(){const es=new EventSource(DB+'.json');const on=()=>fetch(DB+'.json').then(r=>r.json()).then(apply).catch(()=>{});es.addEventListener('put',on);es.addEventListener('patch',on);es.onerror=()=>sync('Reconnecting…','#f0a73a');es.onopen=()=>sync('Saved for everyone','#33c27f')}
+function connect(){sync('Loading…');fetch(DB+'.json').then(r=>r.json()).then(d=>{ready=true;if(d&&d.people){apply(d)}else if(S&&S.length){push()}if(location.hash)history.replaceState(null,'',location.pathname);live()}).catch(()=>sync('Offline: changes only saved in this browser','#f06a6a'))}
 function card(p){const r=ROLES[p.role];const d=document.createElement('div');d.className='card'+(p.ph?' ph':'');d.draggable=true;d.style.setProperty('--c',r.c);d.dataset.id=p.id;
  d.innerHTML=`<div class="n"><div>${esc(p.name)}</div><div class="r">${esc(p.ph?'To hire':p.title)}</div></div><select title="Move to pod">${[...SIDE,...PODS].map(x=>`<option value="${x[0]}" ${x[0]===p.pod?'selected':''}>${x[1]}</option>`).join('')}</select><button class="x" title="Remove" aria-label="Remove">×</button>`;
  d.querySelector('select').onchange=e=>{p.pod=e.target.value;save();render()};d.querySelector('.x').onclick=e=>{e.stopPropagation();removeP(p)};
@@ -76,13 +83,13 @@ document.getElementById('aCancel').onclick=()=>{document.getElementById('aName')
 addDlg.onclick=e=>{if(e.target===addDlg)addDlg.close()};
 document.getElementById('aOk').onclick=()=>{const n=document.getElementById('aName').value.trim();if(!n)return;S.push(mk([n,aRole.value,aPod.value]));save();render();document.getElementById('aName').value='';addDlg.close()};
 document.getElementById('aName').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();document.getElementById('aOk').click()}};
-function shareLink(){return SITE+'#s='+enc(S.map(p=>[p.id,p.name,p.role,p.pod,p.title,p.ph?1:0]))}
-function shareL(){const u=shareLink();const i=document.getElementById('tlink');const done=m=>{toast(m);i.value=u;i.style.display='';i.select();clearTimeout(tT);tT=setTimeout(()=>document.getElementById('toast').classList.remove('on'),30000)};(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>done('Link copied. Anyone with it sees this lineup:'),()=>done('Copy this link:'))}
+function shareLink(){return SITE}
+function shareL(){const u=shareLink();const i=document.getElementById('tlink');const done=m=>{toast(m);i.value=u;i.style.display='';i.select();clearTimeout(tT);tT=setTimeout(()=>document.getElementById('toast').classList.remove('on'),30000)};(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>done('Link copied. Everyone sees the same live lineup:'),()=>done('Copy this link:'))}
 function exportJ(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='pods.json';a.click()}
 document.getElementById('importF').onchange=e=>{const r=new FileReader();r.onload=()=>{try{S=JSON.parse(r.result);save();render()}catch(x){toast('That file could not be read')}};r.readAsText(e.target.files[0])};
 let undoS=null,tT;function toast(m,undo){const t=document.getElementById('toast');document.getElementById('tlink').style.display='none';document.getElementById('tmsg').textContent=m;document.getElementById('tundo').style.display=undo?'':'none';t.classList.add('on');clearTimeout(tT);tT=setTimeout(()=>t.classList.remove('on'),6000)}
 document.getElementById('tundo').onclick=()=>{if(undoS){S=undoS;undoS=null;save();render()}document.getElementById('toast').classList.remove('on')};
 function removeP(p){undoS=JSON.parse(JSON.stringify(S));S=S.filter(q=>q!==p);save();render();toast('Removed '+p.name,1)}
 function resetAll(){undoS=JSON.parse(JSON.stringify(S));S=seed();save();render();toast('Reset to the starting lineup',1)}
-load();render();
+load();render();connect();
 </script></body></html>
